@@ -1,0 +1,698 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Scrum Sprint Board — Trello‑style (Vanilla JS)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0f172a;          /* slate-900 */
+      --panel: #111827;       /* gray-900 */
+      --muted: #1f2937;       /* gray-800 */
+      --card: #0b1220;        /* deep card */
+      --text: #e5e7eb;        /* gray-200 */
+      --subtext: #9ca3af;     /* gray-400 */
+      --accent: #60a5fa;      /* blue-400 */
+      --accent-2: #22d3ee;    /* cyan-400 */
+      --danger: #f87171;      /* red-400 */
+      --success: #34d399;     /* emerald-400 */
+      --warning: #fbbf24;     /* amber-400 */
+      --radius-lg: 16px;
+      --radius-md: 12px;
+      --shadow: 0 10px 30px rgba(0,0,0,.35);
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial;
+      color: var(--text);
+      background: linear-gradient(135deg, #0b1020 0%, #0a0f1a 100%);
+    }
+    header {
+      position: sticky; top: 0; z-index: 50;
+      backdrop-filter: blur(10px);
+      background: rgba(2,6,23,0.6);
+      border-bottom: 1px solid rgba(148,163,184,0.15);
+    }
+    .container { max-width: 1400px; margin: 0 auto; padding: 16px 20px; }
+    .row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .title { font-size: 22px; font-weight: 700; letter-spacing: .2px; }
+
+    .chip { display: inline-flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 999px; background: #0b1326; border: 1px solid rgba(148,163,184,.15); color: var(--subtext); }
+    .chip strong { color: var(--text); }
+
+    .btn { appearance: none; border: 0; border-radius: 999px; padding: 10px 14px; font-weight: 600; cursor: pointer; transition: .2s transform, .2s box-shadow, .2s background;
+      background: linear-gradient(180deg, #1b243b, #131a2e);
+      border: 1px solid rgba(148,163,184,.2);
+      color: var(--text);
+      box-shadow: 0 2px 0 rgba(255,255,255,.05) inset, 0 10px 20px rgba(0,0,0,.25);
+    }
+    .btn:hover { transform: translateY(-1px); }
+    .btn.primary { background: linear-gradient(180deg, #2563eb, #1d4ed8); box-shadow: 0 10px 25px rgba(37,99,235,.35); }
+    .btn.ghost { background: transparent; border: 1px dashed rgba(148,163,184,.25); }
+
+    .toolbar { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+    .toolbar input, .toolbar select {
+      background: #0b1326; color: var(--text); border: 1px solid rgba(148,163,184,.2);
+      padding: 10px 12px; border-radius: 10px; outline: none;
+    }
+
+    .board {
+      padding: 20px; max-width: 1600px; margin: 0 auto;
+      display: grid; gap: 16px; align-items: start;
+      grid-template-columns: repeat(5, minmax(260px, 1fr));
+    }
+
+    .col {
+      background: linear-gradient(180deg, rgba(17,24,39,.75), rgba(12,18,31,.75));
+      border: 1px solid rgba(148,163,184,.18);
+      border-radius: var(--radius-lg);
+      padding: 12px; box-shadow: var(--shadow);
+      min-height: 320px;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .col-header { display:flex; align-items:center; justify-content: space-between; padding: 6px 6px 0; }
+    .col-title { font-weight: 700; letter-spacing:.3px; display:flex; align-items:center; gap:8px; }
+    .wip { font-size: 12px; color: var(--subtext); background: #0b1326; border:1px solid rgba(148,163,184,.2); padding: 2px 8px; border-radius: 999px; }
+
+    .dropzone { flex: 1; display:flex; flex-direction:column; gap:10px; padding: 8px; border-radius: 12px; min-height: 200px; }
+    .dropzone.dragover { outline: 2px dashed var(--accent); outline-offset: -6px; background: rgba(96,165,250,.08); }
+
+    .card { background: var(--card); border:1px solid rgba(148,163,184,.2); border-radius: 14px; padding: 12px; box-shadow: 0 6px 14px rgba(0,0,0,.25);
+      display:flex; flex-direction: column; gap: 10px; cursor: grab; }
+    .card:active { cursor: grabbing; }
+    .card-title { font-weight: 700; line-height: 1.3; }
+    .badges { display:flex; flex-wrap: wrap; gap: 6px; }
+    .badge { font-size: 12px; padding: 4px 8px; border-radius: 999px; border:1px solid rgba(148,163,184,.25); background: #0b1326; color: var(--subtext); }
+    .priority-High { background: rgba(248,113,113,.15); color: #fecaca; border-color: rgba(248,113,113,.35); }
+    .priority-Medium { background: rgba(251,191,36,.12); color: #fde68a; border-color: rgba(251,191,36,.3); }
+    .priority-Low { background: rgba(52,211,153,.12); color: #bbf7d0; border-color: rgba(52,211,153,.3); }
+    .assignee { background: rgba(96,165,250,.12); color: #bfdbfe; border-color: rgba(96,165,250,.3); }
+    .due-badge.overdue { background: rgba(248,113,113,.2); color: #fecaca; border-color: rgba(248,113,113,.35); }
+
+    .card-footer { display:flex; justify-content: space-between; align-items:center; gap:10px; }
+    .card-actions { display:flex; gap: 6px; }
+    .icon-btn { border:0; background:transparent; color: var(--subtext); cursor:pointer; padding:6px; border-radius: 8px; }
+    .icon-btn:hover { background: rgba(148,163,184,.15); color: var(--text); }
+
+    /* Modal */
+    dialog { border:0; border-radius: 16px; background: #0a1020; color: var(--text); width: min(720px, 92vw); box-shadow: var(--shadow); }
+    dialog::backdrop { background: rgba(2,6,23,.6); backdrop-filter: blur(3px); }
+    .modal-header { display:flex; align-items:center; justify-content: space-between; padding: 14px 16px; border-bottom:1px solid rgba(148,163,184,.18) }
+    .modal-body { padding: 16px; display:grid; gap: 12px; grid-template-columns: repeat(2, 1fr); }
+    .modal-body label { font-size: 12px; color: var(--subtext) }
+    .modal-body input, .modal-body select, .modal-body textarea {
+      width: 100%; background: #0b1326; color: var(--text); border:1px solid rgba(148,163,184,.2); padding: 10px 12px; border-radius: 10px; outline: none;
+    }
+    .modal-body textarea { min-height: 90px; resize: vertical; grid-column: span 2; }
+    .modal-footer { display:flex; justify-content:flex-end; gap: 10px; padding: 12px 16px; border-top:1px solid rgba(148,163,184,.18) }
+
+    /* Right panel */
+    .metrics { max-width: 1400px; margin: 6px auto 14px; padding: 0 20px; display: grid; gap: 12px; grid-template-columns: 2fr 1fr; }
+    .panel { background: linear-gradient(180deg, rgba(17,24,39,.75), rgba(12,18,31,.75)); border:1px solid rgba(148,163,184,.18); border-radius: var(--radius-lg); box-shadow: var(--shadow); }
+    .panel-header { padding: 12px 14px; display:flex; justify-content: space-between; align-items:center; border-bottom:1px solid rgba(148,163,184,.18) }
+    .panel-body { padding: 12px 14px; }
+
+    .grid-3 { display:grid; grid-template-columns: repeat(3, 1fr); gap: 12px }
+    .stat { background: #0b1326; border:1px solid rgba(148,163,184,.18); border-radius: 14px; padding: 12px }
+    .stat label { display:block; font-size: 12px; color: var(--subtext) }
+    .stat strong { font-size: 22px }
+
+    .rules { display:flex; gap: 10px; flex-wrap:wrap }
+    .rule { background: #0b1326; border:1px dashed rgba(148,163,184,.25); padding: 10px 12px; border-radius: 12px; }
+
+    /* Responsive */
+    @media (max-width: 1200px) { .board { grid-template-columns: repeat(4, minmax(260px, 1fr)); } }
+    @media (max-width: 1000px) { .board { grid-template-columns: repeat(3, minmax(240px, 1fr)); } .metrics { grid-template-columns: 1fr; } }
+    @media (max-width: 760px) { .board { grid-template-columns: repeat(2, minmax(220px, 1fr)); } .modal-body { grid-template-columns: 1fr; } }
+    @media (max-width: 520px) { .board { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container row">
+      <div class="row" style="gap:10px; flex:1 1 auto">
+        <span class="title">🏷️ Sprint Board</span>
+        <span class="chip">Sprint: <strong id="sprint-name">Not set</strong></span>
+        <span class="chip">Dates: <strong id="sprint-dates">—</strong></span>
+        <span class="chip">WIP Limit (In Progress): <strong id="wip-limit-chip">3</strong></span>
+      </div>
+      <div class="toolbar">
+        <input id="search" placeholder="Search title, assignee, label…" />
+        <select id="filter-priority">
+          <option value="">Priority: All</option>
+          <option>High</option>
+          <option>Medium</option>
+          <option>Low</option>
+        </select>
+        <button class="btn" id="btn-new">+ New Card</button>
+        <button class="btn ghost" id="btn-export" title="Export JSON">Export</button>
+        <input type="file" id="file-import" accept="application/json" style="display:none" />
+        <button class="btn ghost" id="btn-import" title="Import JSON">Import</button>
+        <button class="btn primary" id="btn-sprint">Sprint Settings</button>
+      </div>
+    </div>
+  </header>
+
+  <section class="metrics">
+    <div class="panel">
+      <div class="panel-header">
+        <strong>📉 Burndown</strong>
+        <div class="row">
+          <span class="chip">Total: <strong id="stat-total">0</strong> pts</span>
+          <span class="chip">Done: <strong id="stat-done">0</strong> pts</span>
+          <span class="chip">Remaining: <strong id="stat-remaining">0</strong> pts</span>
+        </div>
+      </div>
+      <div class="panel-body">
+        <canvas id="burndown" height="110"></canvas>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-header"><strong>⚙️ Automations</strong></div>
+      <div class="panel-body">
+        <div class="rules">
+          <label class="rule"><input type="checkbox" id="rule-overdue" checked> Flag overdue due-dates</label>
+          <label class="rule"><input type="checkbox" id="rule-done-checkbox" checked> Checkbox moves card to Done</label>
+          <label class="rule"><input type="checkbox" id="rule-wip-limit" checked> Enforce WIP limit</label>
+        </div>
+        <div style="margin-top:10px; display:flex; gap:10px; align-items:center">
+          <label>WIP Limit (In Progress): </label>
+          <input id="wip-limit" type="number" min="1" value="3" style="width:90px">
+          <button class="btn" id="btn-apply-wip">Apply</button>
+        </div>
+        <div class="grid-3" style="margin-top:12px">
+          <div class="stat"><label>In Progress</label><strong id="stat-inprog">0</strong></div>
+          <div class="stat"><label>Velocity (pts/day)</label><strong id="stat-velocity">0</strong></div>
+          <div class="stat"><label>Cards</label><strong id="stat-cards">0</strong></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <main class="board" id="board"></main>
+
+  <!-- New/Edit Card Modal -->
+  <dialog id="card-modal">
+    <form method="dialog" id="card-form">
+      <div class="modal-header">
+        <strong id="card-modal-title">New Card</strong>
+        <button class="icon-btn" type="button" id="close-card">✖</button>
+      </div>
+      <div class="modal-body">
+        <div>
+          <label>Title</label>
+          <input id="f-title" required />
+        </div>
+        <div>
+          <label>Assignee</label>
+          <input id="f-assignee" placeholder="e.g. Venky" />
+        </div>
+        <div>
+          <label>Story Points</label>
+          <input id="f-points" type="number" min="0" value="1" />
+        </div>
+        <div>
+          <label>Priority</label>
+          <select id="f-priority">
+            <option>Medium</option>
+            <option>High</option>
+            <option>Low</option>
+          </select>
+        </div>
+        <div>
+          <label>Labels (comma separated)</label>
+          <input id="f-labels" placeholder="ui, api, bug" />
+        </div>
+        <div>
+          <label>Due Date</label>
+          <input id="f-due" type="date" />
+        </div>
+        <textarea id="f-desc" placeholder="Details / acceptance criteria…"></textarea>
+        <input type="hidden" id="f-id" />
+        <input type="hidden" id="f-list" />
+      </div>
+      <div class="modal-footer">
+        <button class="btn ghost" value="cancel">Cancel</button>
+        <button class="btn danger" id="btn-delete" type="button" style="display:none; background: linear-gradient(180deg,#ef4444,#dc2626);">Delete</button>
+        <button class="btn primary" id="btn-save" value="default">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Sprint Settings Modal -->
+  <dialog id="sprint-modal">
+    <form method="dialog" id="sprint-form">
+      <div class="modal-header">
+        <strong> Sprint Settings </strong>
+        <button class="icon-btn" type="button" id="close-sprint">✖</button>
+      </div>
+      <div class="modal-body">
+        <div>
+          <label>Sprint Name</label>
+          <input id="s-name" placeholder="Sprint 24.18" />
+        </div>
+        <div>
+          <label>Start Date</label>
+          <input id="s-start" type="date" />
+        </div>
+        <div>
+          <label>End Date</label>
+          <input id="s-end" type="date" />
+        </div>
+        <div style="grid-column: span 2">
+          <label>Notes</label>
+          <textarea id="s-notes" placeholder="Sprint goal, risks, etc."></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn ghost" value="cancel">Cancel</button>
+        <button class="btn primary" id="btn-save-sprint" value="default">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <template id="card-template">
+    <article class="card" draggable="true">
+      <div class="row" style="justify-content: space-between; align-items:center">
+        <div class="row" style="gap:8px; align-items:center">
+          <input type="checkbox" class="done-checkbox" title="Mark as Done" />
+          <div class="card-title"></div>
+        </div>
+        <div class="card-actions">
+          <button class="icon-btn edit">✎</button>
+          <button class="icon-btn del">🗑</button>
+        </div>
+      </div>
+      <div class="badges"></div>
+      <div class="card-desc" style="color: var(--subtext); font-size: 13px"></div>
+    </article>
+  </template>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script>
+  // ====== Data Model ======
+  const DEFAULT_LISTS = [
+    { id: 'backlog', name: 'Backlog' },
+    { id: 'todo', name: 'To Do' },
+    { id: 'inprogress', name: 'In Progress' },
+    { id: 'review', name: 'Review' },
+    { id: 'done', name: 'Done' },
+  ];
+
+  const store = {
+    key: 'scrumBoard.v1',
+    data: {
+      sprint: { name: '', start: '', end: '', notes: '' },
+      lists: DEFAULT_LISTS,
+      cards: [] // { id, title, desc, points, priority, labels[], assignee, due, list, createdAt, doneAt }
+    },
+    load() {
+      const raw = localStorage.getItem(this.key);
+      if (raw) {
+        try { this.data = JSON.parse(raw); }
+        catch { /* ignore */ }
+      }
+    },
+    save() { localStorage.setItem(this.key, JSON.stringify(this.data)); }
+  };
+
+  const uid = () => Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4);
+  const $ = sel => document.querySelector(sel);
+
+  // ====== Rendering ======
+  const boardEl = $('#board');
+
+  function renderBoard() {
+    boardEl.innerHTML = '';
+    store.data.lists.forEach(list => {
+      const col = document.createElement('section');
+      col.className = 'col'; col.dataset.list = list.id;
+      col.innerHTML = `
+        <div class="col-header">
+          <div class="col-title">${colIcon(list.id)} ${list.name} <span class="wip" data-wip="${list.id}">0</span></div>
+          <button class="icon-btn add" title="Add to ${list.name}">＋</button>
+        </div>
+        <div class="dropzone" data-dropzone="${list.id}"></div>
+      `;
+      boardEl.appendChild(col);
+    });
+
+    // Fill cards
+    store.data.cards.forEach(c => addCardToColumn(c));
+
+    initDnD();
+    updateCounts();
+  }
+
+  function colIcon(id){
+    const map = { backlog:'📥', todo:'📝', inprogress:'⚙️', review:'🔍', done:'✅' };
+    return `<span>${map[id]||'🗂️'}</span>`;
+  }
+
+  function addCardToColumn(card){
+    const tpl = document.getElementById('card-template');
+    const node = tpl.content.firstElementChild.cloneNode(true);
+    node.dataset.id = card.id;
+
+    node.querySelector('.card-title').textContent = card.title;
+    node.querySelector('.card-desc').textContent = card.desc || '';
+
+    // Check if done
+    const doneCb = node.querySelector('.done-checkbox');
+    doneCb.checked = card.list === 'done';
+
+    // Badges
+    const badges = node.querySelector('.badges');
+    const pr = document.createElement('span'); pr.className = `badge priority-${card.priority}`; pr.textContent = card.priority + ' prio'; badges.appendChild(pr);
+    const pts = document.createElement('span'); pts.className='badge'; pts.textContent = (card.points||0) + ' pts'; badges.appendChild(pts);
+    if (card.assignee) { const as = document.createElement('span'); as.className='badge assignee'; as.textContent = '@'+card.assignee; badges.appendChild(as); }
+    if (card.labels?.length) { card.labels.forEach(l=>{ const b=document.createElement('span'); b.className='badge'; b.textContent='#'+l; badges.appendChild(b); }); }
+    if (card.due) { const due = document.createElement('span'); due.className='badge due-badge'; due.textContent='Due '+card.due; badges.appendChild(due); }
+
+    // Actions
+    node.querySelector('.edit').addEventListener('click', () => openEditCard(card.id));
+    node.querySelector('.del').addEventListener('click', () => deleteCard(card.id));
+
+    // Checkbox automation
+    doneCb.addEventListener('change', (e)=>{
+      if (!$('#rule-done-checkbox').checked) return;
+      moveCard(card.id, e.target.checked ? 'done' : 'todo');
+    });
+
+    // Overdue style
+    refreshOverdueBadge(node, card);
+
+    document.querySelector(`[data-dropzone="${card.list}"]`).appendChild(node);
+  }
+
+  function refreshOverdueBadge(node, card){
+    const dueEl = node.querySelector('.due-badge');
+    if (!dueEl) return;
+    const overdueRule = $('#rule-overdue').checked;
+    if (!overdueRule) { dueEl.classList.remove('overdue'); return; }
+    const today = new Date().toISOString().slice(0,10);
+    if (card.due && card.due < today && card.list !== 'done') dueEl.classList.add('overdue');
+    else dueEl.classList.remove('overdue');
+  }
+
+  function updateCounts(){
+    DEFAULT_LISTS.forEach(list=>{
+      const count = store.data.cards.filter(c=>c.list===list.id).length;
+      document.querySelector(`[data-wip="${list.id}"]`).textContent = count;
+    });
+    // Stats
+    const totalPts = store.data.cards.reduce((s,c)=>s+(+c.points||0),0);
+    const donePts = store.data.cards.filter(c=>c.list==='done').reduce((s,c)=>s+(+c.points||0),0);
+    const inprog = store.data.cards.filter(c=>c.list==='inprogress').length;
+
+    $('#stat-total').textContent = totalPts;
+    $('#stat-done').textContent = donePts;
+    $('#stat-remaining').textContent = totalPts - donePts;
+    $('#stat-inprog').textContent = inprog;
+    $('#stat-cards').textContent = store.data.cards.length;
+
+    updateVelocity();
+    updateChart();
+  }
+
+  // ====== DnD ======
+  function initDnD(){
+    document.querySelectorAll('.card').forEach(card=>{
+      card.addEventListener('dragstart', e=>{
+        e.dataTransfer.setData('text/plain', card.dataset.id);
+        setTimeout(()=>card.style.opacity=.5,0);
+      });
+      card.addEventListener('dragend', ()=> card.style.opacity=1);
+    });
+    document.querySelectorAll('.dropzone').forEach(zone=>{
+      zone.addEventListener('dragover', e=>{ e.preventDefault(); zone.classList.add('dragover'); });
+      zone.addEventListener('dragleave', ()=> zone.classList.remove('dragover'));
+      zone.addEventListener('drop', e=>{
+        e.preventDefault(); zone.classList.remove('dragover');
+        const id = e.dataTransfer.getData('text/plain');
+        const listId = zone.dataset.dropzone;
+        moveCard(id, listId);
+      });
+    });
+  }
+
+  function moveCard(id, listId){
+    // Enforce WIP
+    if ($('#rule-wip-limit').checked && listId==='inprogress'){
+      const limit = parseInt($('#wip-limit').value||'3',10);
+      const current = store.data.cards.filter(c=>c.list==='inprogress' && c.id!==id).length;
+      if (current >= limit) {
+        alert('WIP limit reached for In Progress (limit '+limit+').');
+        return;
+      }
+    }
+    const card = store.data.cards.find(c=>c.id===id);
+    if (!card) return;
+    card.list = listId;
+    if (listId==='done' && !card.doneAt) card.doneAt = new Date().toISOString();
+    if (listId!=='done') delete card.doneAt;
+    store.save();
+    renderBoard();
+    applyFilters();
+  }
+
+  // ====== Card CRUD ======
+  const cardModal = $('#card-modal');
+  const cardForm = $('#card-form');
+
+  function openNewCard(listId='todo'){
+    $('#card-modal-title').textContent = 'New Card';
+    $('#btn-delete').style.display = 'none';
+    cardForm.reset();
+    $('#f-id').value = '';
+    $('#f-list').value = listId;
+    cardModal.showModal();
+  }
+
+  function openEditCard(id){
+    const c = store.data.cards.find(x=>x.id===id);
+    if (!c) return;
+    $('#card-modal-title').textContent = 'Edit Card';
+    $('#btn-delete').style.display = 'inline-flex';
+    $('#f-id').value = c.id;
+    $('#f-list').value = c.list;
+    $('#f-title').value = c.title;
+    $('#f-desc').value = c.desc||'';
+    $('#f-points').value = c.points||0;
+    $('#f-priority').value = c.priority||'Medium';
+    $('#f-assignee').value = c.assignee||'';
+    $('#f-labels').value = (c.labels||[]).join(', ');
+    $('#f-due').value = c.due||'';
+    cardModal.showModal();
+  }
+
+  $('#btn-new').addEventListener('click', ()=> openNewCard('todo'));
+  document.addEventListener('click', (e)=>{
+    if (e.target.closest('.add')){
+      const list = e.target.closest('.col').dataset.list;
+      openNewCard(list);
+    }
+  });
+  $('#close-card').addEventListener('click', ()=> cardModal.close());
+
+  $('#btn-delete').addEventListener('click', ()=>{
+    const id = $('#f-id').value; if (!id) return;
+    if (confirm('Delete this card?')) deleteCard(id);
+  });
+
+  function deleteCard(id){
+    store.data.cards = store.data.cards.filter(c=>c.id!==id);
+    store.save();
+    cardModal.close();
+    renderBoard();
+    applyFilters();
+  }
+
+  cardForm.addEventListener('submit', (e)=>{
+    e.preventDefault();
+    const id = $('#f-id').value || uid();
+    const list = $('#f-list').value || 'todo';
+    const card = {
+      id,
+      list,
+      title: $('#f-title').value.trim(),
+      desc: $('#f-desc').value.trim(),
+      points: parseInt($('#f-points').value||'0',10),
+      priority: $('#f-priority').value,
+      assignee: $('#f-assignee').value.trim(),
+      labels: ($('#f-labels').value||'').split(',').map(s=>s.trim()).filter(Boolean),
+      due: $('#f-due').value||'',
+      createdAt: new Date().toISOString(),
+    };
+    const idx = store.data.cards.findIndex(c=>c.id===id);
+    if (idx>=0) store.data.cards[idx] = {...store.data.cards[idx], ...card};
+    else store.data.cards.push(card);
+    store.save();
+    cardModal.close();
+    renderBoard();
+    applyFilters();
+  });
+
+  // ====== Filters & Search ======
+  $('#search').addEventListener('input', applyFilters);
+  $('#filter-priority').addEventListener('change', applyFilters);
+
+  function applyFilters(){
+    const q = $('#search').value.toLowerCase();
+    const pr = $('#filter-priority').value;
+    document.querySelectorAll('.card').forEach(node=>{
+      const c = store.data.cards.find(x=>x.id===node.dataset.id);
+      let show = true;
+      if (q){
+        const hay = [c.title, c.assignee, (c.labels||[]).join(' '), c.desc].join(' ').toLowerCase();
+        show = hay.includes(q);
+      }
+      if (pr && c.priority!==pr) show = false;
+      node.style.display = show ? '' : 'none';
+    });
+  }
+
+  // ====== Export / Import ======
+  $('#btn-export').addEventListener('click', ()=>{
+    const blob = new Blob([JSON.stringify(store.data, null, 2)], {type:'application/json'});
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `scrum-board-${Date.now()}.json`; a.click();
+  });
+  $('#btn-import').addEventListener('click', ()=> $('#file-import').click());
+  $('#file-import').addEventListener('change', async (e)=>{
+    const file = e.target.files[0]; if (!file) return;
+    const text = await file.text();
+    try {
+      const data = JSON.parse(text);
+      if (!data.cards || !data.lists) throw new Error('Invalid file');
+      store.data = data; store.save(); renderBoard(); applyFilters(); initSprintUI();
+    } catch(err){ alert('Import failed: '+err.message); }
+  });
+
+  // ====== Sprint Settings & Burndown ======
+  const sprintModal = $('#sprint-modal');
+  $('#btn-sprint').addEventListener('click', ()=>{
+    $('#s-name').value = store.data.sprint.name||'';
+    $('#s-start').value = store.data.sprint.start||'';
+    $('#s-end').value = store.data.sprint.end||'';
+    $('#s-notes').value = store.data.sprint.notes||'';
+    sprintModal.showModal();
+  });
+  $('#close-sprint').addEventListener('click', ()=> sprintModal.close());
+  $('#btn-save-sprint').addEventListener('click', (e)=>{
+    e.preventDefault();
+    store.data.sprint = {
+      name: $('#s-name').value.trim(),
+      start: $('#s-start').value,
+      end: $('#s-end').value,
+      notes: $('#s-notes').value.trim(),
+    };
+    store.save(); sprintModal.close(); initSprintUI(); updateChart();
+  });
+
+  function initSprintUI(){
+    $('#sprint-name').textContent = store.data.sprint.name || 'Not set';
+    const {start,end} = store.data.sprint;
+    $('#sprint-dates').textContent = (start&&end) ? `${start} → ${end}` : '—';
+  }
+
+  let chart;
+  function updateChart(){
+    const ctx = document.getElementById('burndown');
+    const {start, end} = store.data.sprint;
+    if (!start || !end) { if(chart){chart.destroy();} return; }
+
+    // Build date array inclusive
+    const dates = [];
+    for (let d = new Date(start+'T00:00:00'); d <= new Date(end+'T00:00:00'); d.setDate(d.getDate()+1)) {
+      dates.push(new Date(d));
+    }
+
+    const total = store.data.cards.reduce((s,c)=>s+(+c.points||0),0);
+    const ideal = dates.map((_,i)=> Math.max(0, total - (total/(dates.length-1)) * i));
+
+    // Done points per day
+    const doneByDay = dates.map(dt=>{
+      const dayStr = dt.toISOString().slice(0,10);
+      const pts = store.data.cards.filter(c=> c.list==='done' && c.doneAt && c.doneAt.slice(0,10) <= dayStr)
+        .reduce((s,c)=>s+(+c.points||0),0);
+      return pts;
+    });
+
+    if (chart) chart.destroy();
+    chart = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: dates.map(d=> d.toISOString().slice(5,10)),
+        datasets: [
+          { label: 'Ideal', data: ideal, borderWidth: 2, tension: .3 },
+          { label: 'Actual (Remaining)', data: doneByDay.map(v=> total - v), borderWidth: 2, tension: .3 },
+        ]
+      },
+      options: {
+        responsive: true,
+        plugins: { legend: { labels: { color: '#e5e7eb' } } },
+        scales: {
+          x: { ticks: { color: '#9ca3af' }, grid: { color: 'rgba(148,163,184,.12)' } },
+          y: { ticks: { color: '#9ca3af' }, grid: { color: 'rgba(148,163,184,.12)' } }
+        }
+      }
+    });
+  }
+
+  function updateVelocity(){
+    const {start, end} = store.data.sprint;
+    if (!start || !end) { $('#stat-velocity').textContent = 0; return; }
+    const today = new Date();
+    const startD = new Date(start);
+    const days = Math.max(1, Math.min( ( (today - startD)/(1000*60*60*24) ), (new Date(end)-startD)/(1000*60*60*24) ));
+    const donePts = store.data.cards.filter(c=>c.list==='done').reduce((s,c)=>s+(+c.points||0),0);
+    const vel = (donePts / days).toFixed(1);
+    $('#stat-velocity').textContent = isFinite(vel) ? vel : 0;
+  }
+
+  // ====== Automations Panel ======
+  $('#btn-apply-wip').addEventListener('click', ()=>{
+    $('#wip-limit-chip').textContent = $('#wip-limit').value || '3';
+    renderBoard(); applyFilters();
+  });
+
+  // ====== Init ======
+  function seedIfEmpty(){
+    if (store.data.cards.length) return;
+    const sample = [
+      { title:'Setup project repo', points:1, priority:'Low', assignee:'Alex', labels:['setup'], list:'backlog' },
+      { title:'Design login screen', points:3, priority:'Medium', assignee:'Priya', labels:['ui','auth'], list:'todo', due: future(3) },
+      { title:'Implement JWT auth', points:5, priority:'High', assignee:'Sam', labels:['api','auth'], list:'inprogress', due: future(2) },
+      { title:'Write unit tests', points:3, priority:'Medium', assignee:'Jia', labels:['tests'], list:'review' },
+      { title:'Deploy to staging', points:2, priority:'Medium', assignee:'Lee', labels:['devops'], list:'done' },
+    ];
+    sample.forEach(s=> store.data.cards.push({ id:uid(), desc:'', createdAt:new Date().toISOString(), ...s }));
+  }
+  function future(days){ const d=new Date(); d.setDate(d.getDate()+days); return d.toISOString().slice(0,10); }
+
+  function bindGlobal(){
+    document.addEventListener('click', (e)=>{
+      if (e.target.tagName==='DIALOG') e.target.close();
+    });
+    $('#close-card'); $('#close-sprint'); // already bound
+  }
+
+  // Overdue refresh on rule toggle
+  $('#rule-overdue').addEventListener('change', ()=>{
+    document.querySelectorAll('.card').forEach(node=>{
+      const id = node.dataset.id; const card = store.data.cards.find(c=>c.id===id);
+      refreshOverdueBadge(node, card);
+    });
+  });
+
+  // Boot
+  store.load(); seedIfEmpty(); store.save();
+  renderBoard(); initSprintUI(); bindGlobal(); applyFilters();
+  </script>
+</body>
+</html>
